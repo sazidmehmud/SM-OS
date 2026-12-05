@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="240" viewBox="0 0 900 240" role="img" aria-label="SM-OS">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/><stop offset="1" stop-color="#1a1240"/>
+    </linearGradient>
+    <linearGradient id="fg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="240" rx="22" fill="url(#bg)"/>
+  <g opacity=".12" stroke="#a78bfa">
+    <path d="M0 60H900M0 120H900M0 180H900M150 0V240M300 0V240M450 0V240M600 0V240M750 0V240"/>
+  </g>
+  <rect x="40" y="40" width="22" height="160" rx="6" fill="url(#fg)"/>
+  <text x="90" y="135" font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="92" font-weight="800" fill="url(#fg)">SM-OS</text>
+  <text x="94" y="180" font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="22" fill="#cbd5e1">A full Linux desktop in your Termux</text>
+  <text x="94" y="210" font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="15" fill="#64748b">by SM MEHMUD  ·  GPL-3.0  ·  based on termux-desktop</text>
+  <text x="840" y="70" text-anchor="end" font-family="monospace" font-size="20" fill="#22d3ee">$ setup-sm-os</text>
+</svg>

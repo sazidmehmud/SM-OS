@@ -1,0 +1,358 @@
+#!/data/data/com.termux/files/usr/bin/bash
+#
+# This script is a module of the 'SM-OS' project.
+# It handles the setup of the hardware acceleration.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+#
+# Author     : @sazidmehmud (SM MEHMUD)
+# Based on   : termux-desktop by @sabamdarif (https://github.com/sabamdarif/termux-desktop)
+# Copyright  : (C) 2024 sabamdarif; modifications (C) 2026 SM MEHMUD
+# License    : GPL-v3
+# Description: setup the hardware acceleration part of SM-OS
+# Repository : https://github.com/sazidmehmud/SM-OS
+
+# shellcheck disable=SC2154
+
+#########################################################################
+#
+# Distro Side Mesa (Turnip + Fryzek's KGSL)
+#
+#########################################################################
+
+# lfdevs/mesa-for-android-container tag the distro side driver was built from
+MESA_FREEDRENO_VERSION="27.0.0-devel-20261025"
+# it get installed in it's own prefix so the distro's mesa stays untouched,
+# that way one build works on every distro and removing it is just a rm -rf
+MESA_FREEDRENO_PREFIX="/opt/mesa-freedreno"
+
+# xMeM/mesa/tree/wrapper VERSION-build_number tag
+ORIGINAL_VULKAN_WRAPPER_ANDROID_VERSION_BUILD_TAG="25.0.0-3"
+
+function check_termux() {
+	if [ ! -f /system/build.prop ]; then
+		echo "${R}[${R}☓${R}]${R}${BOLD} Not running on Android."
+		exit 1
+	fi
+
+	local tracer_pid
+	tracer_pid=$(grep TracerPid "/proc/$$/status" | cut -d $'\t' -f 2)
+	if [ "$tracer_pid" != "0" ]; then
+		local tracer_name
+		tracer_name=$(grep Name "/proc/${tracer_pid}/status" | cut -d $'\t' -f 2)
+		if [ "$tracer_name" = "proot" ]; then
+			echo "${R}[${R}☓${R}]${R}${BOLD} Must not be executed under PRoot."
+			exit 1
+		fi
+	fi
+
+	if [[ -z "$PREFIX" || "$PREFIX" != *"/com.termux/"* ]]; then
+		echo "${R}[${R}☓${R}]${R}${BOLD} Please run this script inside Termux."
+		exit 1
+	fi
+}
+
+# every vulkan wrapper driver is installed the same way, only the release tag
+# and the file names are different
+function install_vulkan_wrapper_driver() {
+	local release_tag="$1"
+	local pkg_base_name="$2"
+	local deb_file_name="$3"
+	local pacman_file_name="$4"
+	local download_url
+
+	if [[ "$termux_arch" != "aarch64" && "$termux_arch" != "arm" ]]; then
+		print_failed "${pkg_base_name} Driver isn't supported on your device"
+		return 1
+	fi
+
+	print_msg "${BOLD}Installing ${pkg_base_name} Driver..."
+	if [[ "$PACKAGE_MANAGER" == "pacman" ]]; then
+		if [[ -z "$pacman_file_name" ]]; then
+			print_failed "${pkg_base_name} Driver isn't available for pacman yet"
+			return 1
+		fi
+		download_url="https://github.com/${UPSTREAM_OWNER}/${UPSTREAM_NAME}/releases/download/${release_tag}/${pacman_file_name}"
+		if ! download_file "${pkg_base_name}.pkg.tar.xz" "$download_url"; then
+			print_failed "Failed to download ${pkg_base_name} driver"
+			print_msg "Please check your internet connection"
+			return 1
+		fi
+		pacman -Syu --needed
+		pacman -U --noconfirm "${pkg_base_name}.pkg.tar.xz"
+		check_and_delete "${pkg_base_name}.pkg.tar.xz"
+	else
+		download_url="https://github.com/${UPSTREAM_OWNER}/${UPSTREAM_NAME}/releases/download/${release_tag}/${deb_file_name}"
+		if ! download_file "${pkg_base_name}.deb" "$download_url"; then
+			print_failed "Failed to download ${pkg_base_name} driver"
+			print_msg "Please check your internet connection"
+			return 1
+		fi
+		dpkg --configure -a
+		apt --fix-broken install -y
+		apt install ./"${pkg_base_name}.deb" -y
+		apt install --fix-missing -y
+		check_and_delete "${pkg_base_name}.deb"
+	fi
+}
+
+function hw_install_required_packages() {
+	banner
+	print_msg "Remove old driver packages and files if installed..."
+	check_and_delete "$TERMUX_PREFIX/opt/angle-android/vulkan/libEGL.so.1"
+	check_and_delete "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv1_CM.so.1"
+	check_and_delete "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv2.so.2"
+	check_and_delete "$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.aarch64.json"
+	check_and_delete "$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.armv7.json"
+	check_and_delete "$TERMUX_PREFIX/lib/libadrenotools.so $TERMUX_PREFIX/lib/libfile_redirect_hook.so $TERMUX_PREFIX/lib/libgsl_alloc_hook.so $TERMUX_PREFIX/lib/libhook_impl.so $TERMUX_PREFIX/lib/libmain_hook.so $TERMUX_PREFIX/lib/libvulkan_wrapper.so"
+	# will remove pipetto-crypto-vulkan-wrapper-android in future
+	package_check_and_remove "vulkan-wrapper-android pipetto-crypto-vulkan-wrapper-android pipetto-crypto-vulkan-icd-wrapper virglrenderer virglrenderer-android angle-android mesa-vulkan-icd-freedreno mesa-zink-vulkan-icd-freedreno mfac-mesa"
+
+	case "$exp_termux_vulkan_hw_answer" in
+	"vulkan_wrapper_android")
+		install_vulkan_wrapper_driver \
+			"vulkan-wrapper-android_${ORIGINAL_VULKAN_WRAPPER_ANDROID_VERSION_BUILD_TAG}" \
+			"vulkan-wrapper-android" \
+			"vulkan-wrapper-android_${ORIGINAL_VULKAN_WRAPPER_ANDROID_VERSION_BUILD_TAG}_${termux_arch}.deb" \
+			"vulkan-wrapper-android-${ORIGINAL_VULKAN_WRAPPER_ANDROID_VERSION_BUILD_TAG}-${termux_arch}.pkg.tar.xz"
+		;;
+	"vulkan_wrapper_android_pipetto_crypto")
+		package_install_and_check "pipetto-crypto-vulkan-icd-wrapper"
+		;;
+	"mesa_freedreno")
+		# the zink build in tur is mesa 22.0.5 and it's freedreno icd is pinned
+		# to that exact version, so those two have to be installed as a pair
+		if [[ "$termux_hw_answer" == "zink" ]] ||
+			[[ "$termux_hw_answer" == "zink_virgl" ]] ||
+			[[ "$termux_hw_answer" == "zink_with_mesa_zink" ]]; then
+			package_install_and_check "mesa-zink-vulkan-icd-freedreno"
+		else
+			package_install_and_check "mesa-vulkan-icd-freedreno"
+		fi
+		;;
+	"freedreno_kgsl")
+		# installing tur-repo again to make sure it installed
+		# if for some reason during a change_hw user have removed the tur-repo
+		package_install_and_check "tur-repo mfac-mesa"
+		;;
+	"skip")
+		print_msg "No vulkan driver will be installed, opengl will come from virgl..."
+		;;
+	esac
+	print_to_config "exp_termux_vulkan_hw_answer"
+
+	case "$termux_hw_answer" in
+	"zink" | "zink_virgl" | "zink_with_mesa_zink")
+		package_install_and_check "mesa-zink virglrenderer-mesa-zink vulkan-loader-generic angle-android virglrenderer-android"
+		;;
+	"zink_with_mesa")
+		package_install_and_check "mesa virglrenderer vulkan-loader-generic angle-android virglrenderer-android"
+		;;
+	"virgl" | "virgl_angle")
+		package_install_and_check "angle-android virglrenderer-android"
+		;;
+	"virgl_vulkan")
+		package_install_and_check "mesa virglrenderer vulkan-loader-generic angle-android virglrenderer-android"
+		;;
+	"skip")
+		# no opengl driver was selected, mesa is still needed for it's software
+		# renderer (llvmpipe) and the generic loader is what reads
+		# VK_ICD_FILENAMES so the vulkan driver stays usable
+		package_install_and_check "mesa vulkan-loader-generic"
+		;;
+	*)
+		print_msg "No extra driver packages needed..."
+		;;
+	esac
+
+	if [[ "$exp_termux_vulkan_hw_answer" != "skip" ]]; then
+		package_install_and_check "clvk"
+		# package_install_and_check "opencl-vendor-driver"
+	fi
+
+	if [[ "$termux_hw_answer" == "virgl_vulkan" ]]; then
+		if [[ ! -f $TERMUX_PREFIX/opt/angle-android/vulkan/libEGL.so.1 ]]; then
+			ln -s "$TERMUX_PREFIX/opt/angle-android/vulkan/libEGL_angle.so" "$TERMUX_PREFIX/opt/angle-android/vulkan/libEGL.so.1"
+		fi
+
+		if [[ ! -f $TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv1_CM.so.1 ]]; then
+			ln -s "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv1_CM_angle.so" "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv1_CM.so.1"
+		fi
+
+		if [[ ! -f $TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv2.so.2 ]]; then
+			ln -s "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv2_angle.so" "$TERMUX_PREFIX/opt/angle-android/vulkan/libGLESv2.so.2"
+		fi
+	fi
+}
+
+#########################################################################
+#
+# Set HW Environment Variables
+#
+#########################################################################
+
+function setup_hw_environment_variables() {
+	case "$termux_hw_answer" in
+	"zink")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=zink MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2 ZINK_DESCRIPTORS=lazy"
+		initialize_server_method="virgl_test_server --use-egl-surfaceless --use-gles"
+		pd_hw_method="${set_to_export}"
+		;;
+	"virgl")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2 LIBGL_DRI3_DISABLE=1"
+		initialize_server_method="virgl_test_server_android"
+		pd_hw_method="${set_to_export}"
+		;;
+	"virgl_angle")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2 LIBGL_DRI3_DISABLE=1"
+		initialize_server_method="virgl_test_server_android --angle-gl"
+		pd_hw_method="${set_to_export}"
+		;;
+	"virgl_vulkan")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.1COMPAT MESA_GLES_VERSION_OVERRIDE=3.2 MESA_GLSL_VERSION_OVERRIDE=410 LIBGL_DRI3_DISABLE=1 EPOXY_USE_ANGLE=1 LD_LIBRARY_PATH=$TERMUX_PREFIX/opt/angle-android/vulkan"
+		initialize_server_method="virgl_test_server --use-egl-surfaceless --use-gles"
+		pd_hw_method="${set_to_export}"
+		;;
+	"zink_virgl")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2 ZINK_DESCRIPTORS=lazy"
+		initialize_server_method="virgl_test_server --use-egl-surfaceless --use-gles"
+		pd_hw_method="${set_to_export}"
+		;;
+	"zink_with_mesa")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=zink MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2"
+		initialize_server_method=" "
+		pd_hw_method="${set_to_export}"
+		;;
+	"zink_with_mesa_zink")
+		set_to_export="MESA_NO_ERROR=1 GALLIUM_DRIVER=zink MESA_GL_VERSION_OVERRIDE=4.3COMPAT MESA_GLES_VERSION_OVERRIDE=3.2"
+		initialize_server_method=" "
+		pd_hw_method="${set_to_export}"
+		;;
+	"freedreno_kgsl")
+		# shellcheck disable=SC2034
+		set_to_export="MESA_LOADER_DRIVER_OVERRIDE=kgsl vblank_mode=3 MESA_VK_WSI_PRESENT_MODE=mailbox"
+		# shellcheck disable=SC2034
+		initialize_server_method=" "
+		pd_hw_method="${set_to_export}"
+		;;
+	"skip")
+		# only opengl falls back to mesa's software renderer here, the vulkan
+		# driver stays active because the launchers still export
+		# gpu_environment_variable, that is what makes this different from
+		# --nogpu which turns off vulkan as well
+		# shellcheck disable=SC2034
+		set_to_export="MESA_NO_ERROR=1 LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe"
+		# shellcheck disable=SC2034
+		initialize_server_method=" "
+		pd_hw_method="${set_to_export}"
+		;;
+	esac
+
+	print_to_config "termux_hw_answer"
+
+	case "$pd_hw_answer" in
+	"virgl")
+		pd_hw_method="GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.0"
+		;;
+	"turnip")
+		pd_hw_method="VK_ICD_FILENAMES=${MESA_FREEDRENO_PREFIX}/share/vulkan/icd.d/freedreno_icd.${termux_arch}.json LD_LIBRARY_PATH=${MESA_FREEDRENO_PREFIX}/lib LIBGL_DRIVERS_PATH=${MESA_FREEDRENO_PREFIX}/lib/dri MESA_LOADER_DRIVER_OVERRIDE=zink TU_DEBUG=noconform"
+		;;
+	"freedreno_kgsl")
+		# shellcheck disable=SC2034
+		pd_hw_method="VK_ICD_FILENAMES=${MESA_FREEDRENO_PREFIX}/share/vulkan/icd.d/freedreno_icd.${termux_arch}.json LD_LIBRARY_PATH=${MESA_FREEDRENO_PREFIX}/lib LIBGL_DRIVERS_PATH=${MESA_FREEDRENO_PREFIX}/lib/dri MESA_LOADER_DRIVER_OVERRIDE=kgsl vblank_mode=3 MESA_VK_WSI_PRESENT_MODE=mailbox"
+		;;
+	*)
+		print_msg "Uses The Previous Selection For Distro"
+		echo
+		;;
+	esac
+
+	if [[ "$distro_add_answer" == "y" ]]; then
+		print_to_config "pd_hw_answer"
+	fi
+
+}
+
+function setup_gpu_specific_environment_variables() {
+	if [[ "$exp_termux_vulkan_hw_answer" == "vulkan_wrapper_android" ]] || [[ "$exp_termux_vulkan_hw_answer" == "vulkan_wrapper_android_pipetto_crypto" ]]; then
+		local icd_cpu_arch
+		if [[ "$termux_arch" == "aarch64" ]]; then
+			icd_cpu_arch="aarch64"
+		elif [[ "$termux_arch" == "arm" ]]; then
+			icd_cpu_arch="armv7"
+		fi
+		if [[ "$GPU_NAME" == "adreno" ]]; then
+			gpu_environment_variable="VK_ICD_FILENAMES=$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.${icd_cpu_arch}.json MESA_SHADER_CACHE=512MB MESA_SHADER_CACHE_DISABLE=false vblank_mode=0"
+		elif [[ "$GPU_NAME" == "mali" ]]; then
+			gpu_environment_variable="VK_ICD_FILENAMES=$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.${icd_cpu_arch}.json MESA_VK_WSI_PRESENT_MODE=mailbox MESA_VK_WSI_DEBUG=blit MESA_SHADER_CACHE=512MB MESA_SHADER_CACHE_DISABLE=false vblank_mode=0"
+		elif [[ "$GPU_NAME" == "xclipse" ]]; then
+			gpu_environment_variable="VK_ICD_FILENAMES=$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.${icd_cpu_arch}.json vblank_mode=0"
+		else
+			# shellcheck disable=SC2034
+			gpu_environment_variable="VK_ICD_FILENAMES=$TERMUX_PREFIX/share/vulkan/icd.d/wrapper_icd.${icd_cpu_arch}.json MESA_SHADER_CACHE=512MB MESA_SHADER_CACHE_DISABLE=false vblank_mode=0"
+		fi
+	fi
+}
+
+#########################################################################
+#
+# Setup The Distro Side Driver (Turnip / Fryzek's KGSL)
+#
+#########################################################################
+
+# it install one build that carry both the native adreno vulkan driver (Turnip)
+# and the native adreno opengl driver (Fryzek's KGSL), which one get used is
+# decided by pd_hw_method
+function setup_mesa_freedreno_proot() {
+	banner
+	print_msg "${BOLD}Installing required packages for the distro side driver..."
+	echo
+	if [[ "$selected_distro" == "debian" ]] || [[ "$selected_distro" == "ubuntu" ]]; then
+		turnip_related_packs="xdg-desktop-portal libgl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers"
+	elif [[ "$selected_distro" == "fedora" ]]; then
+		turnip_related_packs="xdg-desktop-portal mesa-libGL mesa-dri-drivers vulkan-loader mesa-vulkan-drivers"
+	elif [[ "$selected_distro" == "archlinux" ]]; then
+		turnip_related_packs="xdg-desktop-portal mesa vulkan-icd-loader vulkan-mesa-layers"
+	fi
+
+	install_turnip_related_packs=$(
+		cat <<-EOF
+			pd_package_install_and_check "$turnip_related_packs"
+			check_and_delete "install_turnip_related_packs.sh"
+		EOF
+	)
+	create_shell_script "$save_path/install_turnip_related_packs.sh" "$install_turnip_related_packs"
+	"${selected_distro_type}"-distro login "$selected_distro" -- /bin/bash -c 'bash install_turnip_related_packs.sh'
+
+	if ! download_file "$TERMUX_HOME/mesa-freedreno.zip" "https://github.com/${UPSTREAM_OWNER}/${UPSTREAM_NAME}/releases/download/mesa-freedreno-${MESA_FREEDRENO_VERSION}/mesa-freedreno-${MESA_FREEDRENO_VERSION}-${termux_arch}.zip"; then
+		print_failed "Failed to download the distro side driver"
+		print_msg "Please check your internet connection"
+		return 1
+	fi
+	"${selected_distro_type}"-distro login "$selected_distro" -- /bin/bash -c "unzip -o $TERMUX_HOME/mesa-freedreno.zip -d / && ldconfig || true"
+	check_and_delete "$TERMUX_HOME/mesa-freedreno.zip"
+}
+
+check_termux
+
+# same reason as distro-container-setup script
+function run_hw_acceleration_setup_main() {
+	print_to_config "GPU_NAME"
+	hw_install_required_packages
+	setup_hw_environment_variables
+	setup_gpu_specific_environment_variables
+	if [[ "$pd_hw_answer" == "turnip" ]] || [[ "$pd_hw_answer" == "freedreno_kgsl" ]]; then
+		setup_mesa_freedreno_proot
+	fi
+}
