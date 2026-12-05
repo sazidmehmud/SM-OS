@@ -8,7 +8,7 @@ _setup_sm_os_completion() {
 	prev="${COMP_WORDS[COMP_CWORD - 1]}"
 
 	# Define main options
-	opts="--debug --install -i --remove -r --change -c --reinstall -ri --reset --local-config --config -config --help -h --update"
+	opts="--debug --install -i --remove -r --change -c --reinstall -ri --reset --local-config --config -config --help -h --update --tour"
 
 	# Define options for --change
 	change_opts="style distro pd hw hwa autostart display help h"
@@ -18,7 +18,7 @@ _setup_sm_os_completion() {
 
 	# Prevent completion after standalone options
 	case "$prev" in
-	--help | -h | --reset | --update | --install | -i | --remove | -r)
+	--help | -h | --reset | --update | --tour | --install | -i | --remove | -r)
 		return 0
 		;;
 	esac

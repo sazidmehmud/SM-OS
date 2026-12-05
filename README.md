@@ -27,6 +27,7 @@
     - [PACMAN](https://youtu.be/ditNvG5Nxj0) (pacman may be buggy, not well tested)
 - :shopping: **App Store:** An appstore to install apps
 - :package: **Container** It lets you use a proot/chroot distro as a container to install more apps than Termux normally supports
+- :compass: **SM Tour:** A welcome window on first start with a feature tour, a user manual and an "About Developer" page. A switch at the bottom turns the startup window off, and you can switch it back on any time from inside the app
 - :camera: **Camera Support:** [vSouchi](/docs/vsouchi.md) exposes Android cameras as `/dev/video0` on aarch64 devices
 - And a lot more, try it
 
@@ -204,6 +205,16 @@ Options:
 
 </details>
 
+### SM Tour
+
+```bash
+sm-tour
+```
+
+- Opens the welcome window with the tour, user manual and developer page. It also lives in the application menu as **SM Tour**.
+- It opens by itself when the desktop starts. Use the **Show this window at startup** switch at the bottom (or the **Settings** page) to turn that off or on again.
+- Already installed SM-OS earlier? Run `setup-sm-os --tour` to add it.
+
 ### Setup Commands
 
 ```bash
@@ -217,6 +228,7 @@ Options:
 - `--reset`: Reset all changes.
 - `--remove`: Uninstall SM-OS.
 - `--local-config`: Start the installation from a pre-made config file.
+- `--tour`: Install or update SM Tour.
 - `--help`: Show help.
 
 <details>

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=SM Tour
+GenericName=Welcome & User Guide
+Comment=Take a tour of SM-OS, read the user manual and learn about the developer
+Exec=sm-tour
+Icon=help-browser
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=sm-tour
+Keywords=welcome;tour;guide;manual;about;SM-OS;

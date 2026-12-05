@@ -15,6 +15,7 @@ _setup_sm_os() {
         "--reinstall:Reinstall previously installed items"
         "-ri:Reinstall previously installed items"
         "--reset:Reset all changes without uninstalling packages"
+        "--tour:Install or update SM Tour (welcome screen and guide)"
         "--local-config:Use a pre-made config file for installation"
         "--config:Use a pre-made config file for installation"
         "-config:Use a pre-made config file for installation"

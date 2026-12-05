@@ -5364,6 +5364,69 @@ function add_tx11_autostart() {
 	fi
 }
 
+#########################################################################
+#
+# SM Tour (welcome screen, user manual, about developer)
+#
+#########################################################################
+function setup_sm_tour() {
+	banner
+	print_msg "${BOLD}Setting up ${C}SM Tour${NC}${BOLD} (welcome screen and user guide)..."
+	package_install_and_check "python gtk3"
+
+	# SM Tour needs PyGObject (the "gi" module). Package name differs between repos, so try them in turn
+	local gi_test="import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk"
+	if ! python3 -c "$gi_test" &>/dev/null; then
+		local gi_pkg
+		for gi_pkg in python-gobject python-pygobject pygobject; do
+			print_msg "Trying package: $gi_pkg"
+			if [[ "$PACKAGE_MANAGER" == "pacman" ]]; then
+				pacman -S --noconfirm "$gi_pkg" &>/dev/null
+			else
+				apt install -y "$gi_pkg" &>/dev/null
+			fi
+			python3 -c "$gi_test" &>/dev/null && break
+		done
+	fi
+	if ! python3 -c "$gi_test" &>/dev/null; then
+		print_warn "PyGObject could not be installed, SM Tour may not open. Try: pkg install python-gobject"
+	fi
+
+	check_and_create_directory "$TERMUX_PREFIX/opt/sm-tour"
+	check_and_create_directory "$TERMUX_PREFIX/share/applications"
+	check_and_create_directory "$TERMUX_HOME/.config/autostart"
+	check_and_create_directory "$TERMUX_HOME/.config/sm-os"
+	check_and_create_directory "$TERMUX_HOME/Desktop"
+
+	if ! download_file "$TERMUX_PREFIX/opt/sm-tour/sm-tour.py" "$REPO_RAW_URL/refs/heads/$REPO_BRANCH_MAIN/sm-tour/sm-tour.py"; then
+		print_failed "Failed to download SM Tour, skipping it"
+		return 1
+	fi
+	download_file "$TERMUX_PREFIX/share/applications/sm-tour.desktop" "$REPO_RAW_URL/refs/heads/$REPO_BRANCH_MAIN/sm-tour/sm-tour.desktop"
+	cp "$TERMUX_PREFIX/share/applications/sm-tour.desktop" "$TERMUX_HOME/Desktop/sm-tour.desktop"
+	chmod +x "$TERMUX_HOME/Desktop/sm-tour.desktop"
+
+	cat <<-EOF >"$TERMUX_PREFIX/bin/sm-tour"
+		#!/data/data/com.termux/files/usr/bin/bash
+		exec python3 "$TERMUX_PREFIX/opt/sm-tour/sm-tour.py" "\$@"
+	EOF
+	chmod +x "$TERMUX_PREFIX/bin/sm-tour"
+
+	# autostart entry: the on/off switch lives inside SM Tour (~/.config/sm-os/tour.json),
+	# so this file stays and the app decides whether to open
+	cat <<-EOF >"$TERMUX_HOME/.config/autostart/sm-tour.desktop"
+		[Desktop Entry]
+		Type=Application
+		Name=SM Tour
+		Comment=Welcome screen and user guide for SM-OS
+		Exec=$TERMUX_PREFIX/bin/sm-tour --autostart
+		Icon=help-browser
+		Terminal=false
+		X-GNOME-Autostart-enabled=true
+	EOF
+	print_success "SM Tour installed (open it any time with: sm-tour)"
+}
+
 function add_to_autostart() {
 	print_to_config "de_on_startup"
 	# shell_rc_file is normally set by setup_shell during a fresh install, but
@@ -5648,6 +5711,7 @@ function remove_sm_os() {
 				package_check_and_remove "termux-appstore"
 			fi
 			[[ -L "$TERMUX_PREFIX/etc/termux-desktop" ]] && rm -f "$TERMUX_PREFIX/etc/termux-desktop"
+			check_and_delete "$TERMUX_PREFIX/bin/sm-tour $TERMUX_PREFIX/opt/sm-tour $TERMUX_PREFIX/share/applications/sm-tour.desktop $TERMUX_HOME/.config/autostart/sm-tour.desktop $TERMUX_HOME/.config/sm-os"
 			check_and_delete "$TERMUX_PREFIX/etc/sm-os $TERMUX_PREFIX/bin/setup-sm-os"
 			clear
 			print_msg "${BOLD}Everything remove successfully"
@@ -6481,6 +6545,7 @@ function install_termux_desktop() {
 	distro_container_setup
 	gui_launcher
 	terminal_utility_setup
+	setup_sm_tour
 	if [[ "$selected_distro_type" == "proot" ]]; then
 		install_sm_os_appstore
 	fi
@@ -6506,6 +6571,7 @@ function show_help() {
 		-ri,--reinstall         - reinstall some previously install stuff
 		--reset                 - reset all changes made by this script without uninstalling any package
 		--local-config,-config  - start the installation from pre made config file
+		--tour                  - install or update SM Tour (welcome screen and user guide)
 		-h,--help               - show help
 	EOF
 }
@@ -6606,6 +6672,9 @@ case $1 in
 			;;
 		esac
 	done
+	;;
+--tour | tour)
+	setup_sm_tour
 	;;
 --update)
 	check_for_update_and_update_installer "$1"
