@@ -1,0 +1,21 @@
+# State & runtime files
+state/
+logs/
+data/
+*.done
+.smos_state/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Node (if JS tools are used)
+node_modules/
+
+# Termux specific
+*.log
