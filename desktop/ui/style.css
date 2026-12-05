@@ -1,0 +1,133 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    /* হাইপারওএস ওয়ালপেপারের মতো একটি গ্রেডিয়েন্ট */
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    color: white;
+    position: relative;
+}
+
+/* Glassmorphism Effect */
+.glass {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* Status Bar */
+.status-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 20px;
+    font-size: 14px;
+    border-radius: 0;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+}
+
+.status-icons span {
+    margin-left: 10px;
+}
+
+/* Desktop Area */
+.desktop-area {
+    padding: 60px 20px 100px 20px; /* Space for status bar and dock */
+    height: 100%;
+    overflow-y: auto;
+}
+
+/* App Grid */
+.app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 20px;
+    justify-items: center;
+}
+
+.app-icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 75px;
+    height: 75px;
+    border-radius: 22px; /* HyperOS style rounded corners */
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+
+.app-icon:hover {
+    transform: scale(1.1);
+}
+
+.icon-placeholder {
+    font-size: 30px;
+}
+
+.app-icon span {
+    font-size: 11px;
+    margin-top: 5px;
+}
+
+/* Dock */
+.dock {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 20px;
+    padding: 12px 25px;
+    border-radius: 30px; /* Pill shape */
+}
+
+.dock-icon {
+    font-size: 24px;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.dock-icon:hover {
+    transform: translateY(-5px);
+}
+
+/* App Drawer */
+.app-drawer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 70%;
+    border-radius: 35px 35px 0 0;
+    padding: 30px;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.1, 0.7, 0.1, 1);
+    z-index: 100;
+}
+
+.app-drawer.open {
+    transform: translateY(0);
+}
+
+.app-drawer h2 {
+    margin-bottom: 20px;
+    font-weight: 500;
+    text-align: center;
+}
